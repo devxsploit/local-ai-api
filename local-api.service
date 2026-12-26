@@ -1,0 +1,19 @@
+[Unit]
+Description=Local Q&A API
+After=network.target ollama.service
+
+[Service]
+DynamicUser=yes
+StateDirectory=local-api
+WorkingDirectory=/opt/local-api
+Environment=DATABASE_PATH=/var/lib/local-api/history.sqlite3
+ExecStart=/opt/local-api/.venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8000
+Restart=on-failure
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
