@@ -11,7 +11,8 @@ from fastapi import Path as PathParam
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-DB = Path(os.getenv("DATABASE_PATH", "history.sqlite3"))
+DEFAULT_DB = Path(__file__).resolve().with_name("history.sqlite3")
+DB = Path(os.getenv("DATABASE_PATH", str(DEFAULT_DB))).expanduser()
 MODEL = os.getenv("OLLAMA_MODEL", "llama3.2:1b")
 
 
@@ -165,3 +166,14 @@ def ask(body: Question) -> Record:
     except (httpx.HTTPStatusError, KeyError, TypeError, ValueError):
         raise HTTPException(502, "Ollama returned an invalid response.")
     return save(pair)
+
+
+if __name__ == "__main__":
+    import argparse
+
+    import uvicorn
+
+    parser = argparse.ArgumentParser(description="Start the local Q&A API")
+    parser.add_argument("--port", type=int, default=8000)
+    args = parser.parse_args()
+    uvicorn.run(app, host="127.0.0.1", port=args.port)

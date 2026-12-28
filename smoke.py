@@ -1,6 +1,8 @@
-"""Run against a real local model with a disposable database and two API processes."""
+"""Run a persistence check with a disposable database and two API processes."""
 
+import argparse
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -13,13 +15,21 @@ import httpx
 
 @contextmanager
 def server(db):
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
     process = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "main:app", "--port", "18081"],
+        [
+            sys.executable,
+            str(Path(__file__).resolve().with_name("main.py")),
+            "--port",
+            str(port),
+        ],
         env={**os.environ, "DATABASE_PATH": str(db)},
     )
     try:
         with httpx.Client(
-            base_url="http://127.0.0.1:18081", timeout=500, trust_env=False
+            base_url=f"http://127.0.0.1:{port}", timeout=500, trust_env=False
         ) as api:
             for _ in range(100):
                 if process.poll() is not None:
@@ -29,6 +39,8 @@ def server(db):
                     break
                 except httpx.ConnectError:
                     time.sleep(0.2)
+            else:
+                raise RuntimeError("Server did not become ready")
             yield api
     finally:
         if process.poll() is None:
@@ -37,18 +49,28 @@ def server(db):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--crud-only", action="store_true", help="Skip Ollama")
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory() as folder:
         db = Path(folder) / "test.sqlite3"
         with server(db) as api:
-            record = (
-                api.post(
+            if args.crud_only:
+                response = api.post(
+                    "/history", json={"question": "2+2?", "answer": "4"}
+                )
+            else:
+                response = api.post(
                     "/ai/ask",
                     json={"question": "What is 2 plus 2? Reply with a number."},
                 )
-                .raise_for_status()
-                .json()
-            )
+            record = response.raise_for_status().json()
+            path = f"/history/{record['id']}"
             print(record, flush=True)
         with server(db) as api:
-            assert api.get(f"/history/{record['id']}").json() == record
+            assert api.get(path).raise_for_status().json() == record
             print("Saved answer survived process restart.")
+            pair = {"question": "3+3?", "answer": "6"}
+            assert api.put(path, json=pair).raise_for_status().json()["answer"] == "6"
+            assert api.delete(path).status_code == 204
+            assert api.get(path).status_code == 404

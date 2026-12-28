@@ -1,6 +1,79 @@
 # Local Q&A API
 
-A FastAPI service for Ubuntu Server 24.04 LTS. It sends questions to a local Llama model through Ollama and stores the answers in SQLite. The API also supports manual entries, so you can manage saved answers while Ollama is offline.
+Ask a local Llama model questions through FastAPI and save the answers in SQLite. You can also create, read, update and delete entries while Ollama is offline. No paid API key is required.
+
+Choose [Windows](#windows), [macOS](#macos) or [Linux](#linux) for a local session. For automatic startup and crash recovery, skip local setup and [deploy on Ubuntu Server](#deploy-on-ubuntu-server).
+
+## Local setup
+
+Install [Python 3.12](https://www.python.org/downloads/) with SQLite 3.35+ and [Git](https://git-scm.com/downloads). For AI answers install [Ollama](https://ollama.com/download) on the same machine. Open the Ollama app on Windows or macOS. On Linux start the Ollama service or run `ollama serve` in another terminal if the server is offline.
+
+Run these commands once for AI support. Skip them for manual CRUD.
+
+```sh
+ollama pull llama3.2:1b
+ollama list
+```
+
+Clone the project in a writable folder. If you have a ZIP, extract it and open a terminal in the folder containing `main.py` instead.
+
+```sh
+git clone https://github.com/devxsploit/local-qa-api.git
+cd local-qa-api
+```
+
+### Windows
+
+Use PowerShell or Command Prompt. The commands call the virtual environment directly.
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe main.py
+```
+
+If the Python launcher is unavailable, use `python -m venv .venv` after checking `python --version`.
+
+### macOS
+
+Run in Terminal with Python 3.12 on your PATH.
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python main.py
+```
+
+### Linux
+
+On Ubuntu 24.04 install prerequisites with `sudo apt update && sudo apt install -y git python3-venv`. On other distributions install Python 3.12 with venv support. For WSL 2 run Ollama and the API inside the same distribution.
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python main.py
+```
+
+### Use the API
+
+1. Keep the terminal open and visit [Swagger UI](http://127.0.0.1:8000/docs).
+2. Expand **POST /ai/ask**, select **Try it out**, paste `{"question":"What is SQLite? Answer in one sentence."}` and click **Execute**. The first request may take longer while the model loads.
+3. Copy the returned `id`. Without Ollama, use **POST /history** with the [manual example](#api-reference) to get an ID.
+4. Run **GET /history** to list entries. Use the ID in **PUT /history/{id}** with both fields to edit a record. Read it with **GET /history/{id}**.
+5. Use **DELETE /history/{id}** to remove the test record. Success returns 204 with an empty body.
+
+Press Ctrl+C to stop the API. Next time, open the project folder and repeat only the last command for your OS. Start Ollama again if needed. If port 8000 is busy, append `--port 8080` to the launch command and open [port 8080](http://127.0.0.1:8080/docs).
+
+### Storage and model settings
+
+Local runs store `history.sqlite3` beside `main.py`. If you previously launched from another directory, set `DATABASE_PATH` to your existing database before starting. Choose an existing writable folder. Relative overrides resolve from the terminal's working directory.
+
+| Setting | PowerShell | macOS and Linux |
+| --- | --- | --- |
+| Database | `$env:DATABASE_PATH = "$HOME\history.sqlite3"` | `export DATABASE_PATH="$HOME/history.sqlite3"` |
+| Model | `$env:OLLAMA_MODEL = "llama3.2:1b"` | `export OLLAMA_MODEL="llama3.2:1b"` |
+
+Use a model from `ollama list`. For a 503 response, check that Ollama is running on port 11434 and the chosen model is installed. Keep the API on loopback because anyone with access can read and delete history.
 
 ## Deploy on Ubuntu Server
 
@@ -84,17 +157,15 @@ The API reads `DATABASE_PATH` and `OLLAMA_MODEL` at startup. The default model i
 
 ## Tests
 
-Run these commands from the repository root on Ubuntu. The automated tests use a temporary database and simulated model responses.
+From the project directory use your virtual environment's Python. On Windows replace `.venv/bin/python` below with `.\.venv\Scripts\python.exe`.
 
 ```bash
-sudo apt-get install -y python3-venv
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements-dev.txt
-python -m pytest -q
+.venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python -m pytest -q
+.venv/bin/python smoke.py --crud-only
 ```
 
-With Ollama running and port 18081 free, run `python smoke.py` to check a real model response across two API processes. To run the source directly alongside the system service, use `python -m uvicorn main:app --host 127.0.0.1 --port 8080`. This development instance defaults to `history.sqlite3` in the working directory.
+The unit tests simulate Ollama. The smoke test starts the API twice on temporary local ports and verifies persistence, editing and deletion using a disposable database. Run it without `--crud-only` to generate the first record with a real local model.
 
 ### Crash recovery
 
