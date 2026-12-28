@@ -1,6 +1,7 @@
 [Unit]
 Description=Local Q&A API
 After=network.target ollama.service
+Wants=ollama.service
 
 [Service]
 DynamicUser=yes

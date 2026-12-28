@@ -26,8 +26,10 @@ sudo systemctl daemon-reload
 sudo systemctl enable local-api
 sudo systemctl restart local-api
 curl -fsS --retry 90 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/openapi.json >/dev/null
-sudo systemctl is-active local-api
-sudo systemctl is-enabled local-api
+for service in local-api ollama; do
+    systemctl is-active "$service"
+    systemctl is-enabled "$service"
+done
 /opt/local-api/.venv/bin/python - <<'PY'
 import httpx
 with httpx.Client(base_url="http://127.0.0.1:8000", timeout=500, trust_env=False) as api:

@@ -1,75 +1,105 @@
 # Local Q&A API
 
-Ask a local Llama model a question and retrieve the answer later by ID. FastAPI handles requests, Ollama generates answers, and SQLite stores the history. You can also create, edit and delete entries without running a model.
+A FastAPI service for Ubuntu Server 24.04 LTS. It sends questions to a local Llama model through Ollama and stores the answers in SQLite. The API also supports manual entries, so you can manage saved answers while Ollama is offline.
 
-## Run locally
+## Deploy on Ubuntu Server
 
-Use Python 3.12 and SQLite 3.35 or later. Install [Ollama](https://ollama.com/download) and start it. If the desktop app is not running, use `ollama serve` in a separate terminal.
+Use a Linux host running systemd, with sudo access and an internet connection for the initial install. The setup targets Python 3.12 and SQLite 3.35 or later. Ports 8000 and 11434 are reserved for the API and Ollama respectively.
 
-From the project directory, create a virtual environment with `python -m venv .venv`. Activate it with `source .venv/bin/activate` on Linux or `.\.venv\Scripts\Activate.ps1` in PowerShell.
-
-```sh
-python -m pip install -r requirements.txt
-ollama pull llama3.2:1b
-python -m uvicorn main:app --host 127.0.0.1 --port 8000
+```bash
+sudo apt-get update
+sudo apt-get install -y git
+git clone https://github.com/devxsploit/local-qa-api.git
+cd local-qa-api
+./deploy-linux.sh
 ```
 
-Open [the interactive API docs](http://127.0.0.1:8000/docs). Select **POST /ai/ask**, click **Try it out**, and submit this request.
+Review [deploy-linux.sh](deploy-linux.sh) before running it. The script installs system packages, uses the official Ollama installer if needed, and pulls `llama3.2:1b` if missing. It enables both services at boot and checks that a generated answer can be read back and deleted.
 
-```json
-{"question": "What does a database index do?"}
+The API listens on `127.0.0.1:8000`. Ollama runs on the same Linux host at `127.0.0.1:11434`. No paid API key is required.
+
+## Check the deployment
+
+```bash
+systemctl is-active local-api ollama
+systemctl is-enabled local-api ollama
+ollama list
+curl -fsS http://127.0.0.1:8000/history
 ```
 
-The response includes the answer, a record ID and two UTC timestamps. Use the ID in **GET /history/{id}** to retrieve the same answer after restarting the server.
+Both services should be active and enabled. An empty history returns `[]`.
 
-## Endpoints
+### Ask a question
 
-| Method | Path | Result |
+```bash
+curl -fsS http://127.0.0.1:8000/ai/ask \
+  -H 'Content-Type: application/json' \
+  -d '{"question":"What does a database index do? Answer in one sentence."}'
+```
+
+The response contains the question, answer, record ID and two UTC timestamps. Use the returned ID in the next request. For example, to retrieve record 3, run `curl -fsS http://127.0.0.1:8000/history/3`.
+
+### Open the browser interface
+
+On the server, open [Swagger UI](http://127.0.0.1:8000/docs). For a remote server, run this command on your workstation, replacing `user@server` with your SSH login.
+
+```bash
+ssh -N -L 127.0.0.1:8002:127.0.0.1:8000 user@server
+```
+
+Keep the SSH session open and visit [the forwarded API docs](http://127.0.0.1:8002/docs). The API has no authentication and stores history in plaintext. Keep both services bound to loopback.
+
+## API reference
+
+| Method | Endpoint | Result |
 | --- | --- | --- |
-| POST | /ai/ask | Generate an answer and save the pair |
-| POST | /history | Save a question and answer supplied by the caller |
-| GET | /history | List entries newest first, with limit and offset |
-| GET | /history/{id} | Read one entry |
-| PUT | /history/{id} | Replace both fields on an existing entry |
-| DELETE | /history/{id} | Delete one entry and return HTTP 204 |
+| POST | /ai/ask | Generate and save an answer |
+| POST | /history | Create an entry from a question and answer |
+| GET | /history | List the newest entries first, with limit and offset |
+| GET | /history/{id} | Read an entry |
+| PUT | /history/{id} | Replace the question and answer |
+| DELETE | /history/{id} | Delete the entry and return HTTP 204 |
 
-For manual creation and updates, send both fields.
+For manual creation or replacement, send both fields.
 
 ```json
 {"question": "What is CRUD?", "answer": "Create, read, update and delete."}
 ```
 
-Missing entries return 404. Invalid input returns 422. If Ollama reaches the response limit, the API retries once with a larger budget. A second cutoff returns 502 without saving a partial answer. An unavailable model or server returns 503 and a timeout returns 504.
+Missing entries return 404 and invalid input returns 422. If a generated answer hits the token limit, the API retries once with a larger limit. A second cutoff returns 502 without storing the partial answer. An unavailable model or server returns 503 and a timeout returns 504.
 
-## Configuration
+## Service management
 
-| Environment variable | Default | Purpose |
-| --- | --- | --- |
-| DATABASE_PATH | history.sqlite3 | SQLite file in a writable directory |
-| OLLAMA_MODEL | llama3.2:1b | Model installed in Ollama |
+[local-api.service](local-api.service) runs Uvicorn under a systemd-managed account. The application lives in `/opt/local-api`, with its Python environment in `/opt/local-api/.venv`. The database lives separately in `/var/lib/local-api/history.sqlite3`.
 
-The API sends only the current question to Ollama on 127.0.0.1:11434. History is stored in plaintext. Keep the API on localhost because it has no authentication.
+```bash
+sudo systemctl status local-api ollama --no-pager
+sudo systemctl restart local-api
+sudo journalctl -u local-api -u ollama -f
+```
+
+Press Ctrl+C to leave the log viewer. To stop the API, run `sudo systemctl stop local-api`. Start it again with `sudo systemctl start local-api`.
+
+The API reads `DATABASE_PATH` and `OLLAMA_MODEL` at startup. The default model is `llama3.2:1b`. To change it, pull the desired model first, then use `sudo systemctl edit local-api` to set an `Environment=OLLAMA_MODEL=...` entry under `[Service]` and restart the service.
 
 ## Tests
 
-```sh
+Run these commands from the repository root on Ubuntu. The automated tests use a temporary database and simulated model responses.
+
+```bash
+sudo apt-get install -y python3-venv
+python3 -m venv .venv
+source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
 python -m pytest -q
-python smoke.py
 ```
 
-The automated tests use temporary databases and simulated model responses. The smoke test needs a running model and a free port 18081. It starts two API processes in sequence and checks that the saved answer survives the restart.
+With Ollama running and port 18081 free, run `python smoke.py` to check a real model response across two API processes. To run the source directly alongside the system service, use `python -m uvicorn main:app --host 127.0.0.1 --port 8080`. This development instance defaults to `history.sqlite3` in the working directory.
 
-## Linux service
+### Crash recovery
 
-On Ubuntu 24.04 with systemd, run these commands from the repository root. The deployment script uses sudo, installs dependencies and installs Ollama if missing. It downloads the default model, enables both services and tests a real request. Stop any development server on port 8000 first.
+On a test server only, run `./verify-recovery.sh`. It deliberately kills the API process. Systemd schedules a restart after three seconds. The script checks that the process ID changed and that the test record survived, then removes the record and displays the journal.
 
-```sh
-bash deploy-linux.sh
-systemctl status local-api --no-pager
-sudo journalctl -u local-api -n 20 --no-pager
-```
+## License
 
-The service runs from `/opt/local-api` and stores data in `/var/lib/local-api/history.sqlite3`. The service database is separate from the development database.
-
-On a test system, run `bash verify-recovery.sh` to interrupt the API deliberately. The script checks for a new process ID and verifies that the saved test entry survived before deleting it.
+[MIT](LICENSE)
