@@ -24,7 +24,7 @@ cd local-qa-api
 
 ### Windows
 
-Use PowerShell or Command Prompt. The commands call the virtual environment directly.
+Use PowerShell or Command Prompt. If the project already has a working virtual environment, skip creation and run only the last command. For a fresh setup, check that `py --list` shows Python 3.12.
 
 ```powershell
 py -3.12 -m venv .venv
@@ -32,7 +32,9 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe main.py
 ```
 
-If the Python launcher is unavailable, use `python -m venv .venv` after checking `python --version`.
+If the launcher cannot find 3.12, install Python 3.12 or use `python -m venv .venv` if `python --version` already shows 3.12. With uv installed, you can also create a new environment using `uv venv --python 3.12 --seed .venv`. If an existing environment reports `No module named pip`, run `.\.venv\Scripts\python.exe -m ensurepip --upgrade` and retry the dependency installation.
+
+Open [the local server](http://127.0.0.1:8000/) to go directly to Swagger UI at `/docs`.
 
 ### macOS
 

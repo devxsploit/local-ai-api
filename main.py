@@ -8,7 +8,7 @@ from typing import Annotated
 import httpx
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi import Path as PathParam
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 DEFAULT_DB = Path(__file__).resolve().with_name("history.sqlite3")
@@ -59,6 +59,16 @@ app = FastAPI(
     lifespan=lifespan,
     description="Ask local Llama a question, then use the returned ID to manage the stored Q&A.",
 )
+
+
+@app.get("/", include_in_schema=False)
+def home():
+    return RedirectResponse("/docs")
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    return Response(status_code=204)
 
 
 @app.exception_handler(sqlite3.Error)

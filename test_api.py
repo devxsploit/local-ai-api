@@ -12,6 +12,13 @@ def client(tmp_path, monkeypatch):
         yield c
 
 
+def test_browser_entry(client):
+    response = client.get("/", follow_redirects=True)
+    assert response.url.path == "/docs"
+    assert response.status_code == 200
+    assert client.get("/favicon.ico").status_code == 204
+
+
 def test_crud(client):
     pair = {"question": "What's next?", "answer": "Test persistence."}
     res = client.post("/history", json=pair)
