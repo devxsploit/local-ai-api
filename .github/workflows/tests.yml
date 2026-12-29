@@ -30,9 +30,9 @@ jobs:
       - name: Validate systemd unit
         if: runner.os == 'Linux'
         run: |
-          sudo install -d /opt/local-api/.venv/bin
-          sudo ln -s "$(command -v python)" /opt/local-api/.venv/bin/python
-          systemd-analyze verify ./local-api.service
+          sudo install -d /opt/local-ai-api/.venv/bin
+          sudo ln -s "$(command -v python)" /opt/local-ai-api/.venv/bin/python
+          systemd-analyze verify ./local-ai-api.service
       - name: Run API tests
         run: |
           python -m pip install -r requirements-dev.txt

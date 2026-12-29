@@ -1,7 +1,7 @@
 #!/bin/bash
 # Run only on a test deployment. This intentionally interrupts the API.
 set -eu
-unit=local-api.service
+unit=local-ai-api.service
 url=http://127.0.0.1:8000/history
 record=$(curl -fsS -H 'Content-Type: application/json' -d '{"question":"Recovery test","answer":"Persisted"}' "$url")
 id=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])' <<< "$record")

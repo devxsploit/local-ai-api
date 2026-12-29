@@ -1,15 +1,20 @@
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import URL, create_engine
 
-import main
+from app import database, main
 
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setattr(main, "DB", tmp_path / "test.sqlite3")
+    engine = create_engine(
+        URL.create("sqlite", database=str(tmp_path / "test.sqlite3"))
+    )
+    monkeypatch.setattr(database, "engine", engine)
     with TestClient(main.app) as c:
         yield c
+    engine.dispose()
 
 
 def test_browser_entry(client):
@@ -50,6 +55,7 @@ def test_ai(client, monkeypatch):
     assert result["answer"] == "4"
     with TestClient(main.app) as reopened:
         assert reopened.get("/history").json() == [result]
+        assert reopened.get("/ai/history").json() == [result]
 
 
 @pytest.mark.parametrize(
@@ -78,7 +84,7 @@ def test_failure(client, monkeypatch, failure, status):
 
 
 def test_storage_error(client, tmp_path, monkeypatch):
-    monkeypatch.setattr(main, "DB", tmp_path / "missing" / "history.sqlite3")
+    database.Base.metadata.drop_all(database.engine)
     assert (
         client.post("/history", json={"question": "Q", "answer": "A"}).status_code
         == 500
@@ -122,3 +128,31 @@ def test_generation_limit(client, monkeypatch, retry_reason):
         assert response.status_code == 200
         assert response.json()["answer"] == "complete"
         assert history == [response.json()]
+
+
+def test_health(client):
+    assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_existing_database(tmp_path, monkeypatch):
+    import sqlite3
+
+    path = tmp_path / "old.sqlite3"
+    db = sqlite3.connect(path)
+    db.execute(
+        "CREATE TABLE history(id INTEGER PRIMARY KEY AUTOINCREMENT,question TEXT NOT NULL,answer TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL)"
+    )
+    db.execute(
+        "INSERT INTO history VALUES(7,'Original','Saved','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')"
+    )
+    db.commit()
+    db.close()
+    engine = create_engine(URL.create("sqlite", database=str(path)))
+    monkeypatch.setattr(database, "engine", engine)
+    with TestClient(main.app) as api:
+        assert api.get("/ai/history").json()[0]["answer"] == "Saved"
+        assert (
+            api.post("/history", json={"question": "Next", "answer": "OK"}).json()["id"]
+            == 8
+        )
+    engine.dispose()
