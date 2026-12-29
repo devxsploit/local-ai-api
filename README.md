@@ -2,11 +2,11 @@
 
 Ask a local Llama model questions through FastAPI and save the answers in SQLite. You can also create, read, update and delete entries while Ollama is offline. No paid API key is required.
 
-Choose [Windows](#windows), [macOS](#macos) or [Linux](#linux) for a local session. For automatic startup and crash recovery, skip local setup and [deploy on Ubuntu Server](#deploy-on-ubuntu-server).
+Choose [Windows](#windows) or [Linux](#linux) for a local session. For automatic startup and crash recovery, skip local setup and [deploy on Ubuntu Server](#deploy-on-ubuntu-server).
 
 ## Local setup
 
-Install [Python 3.12](https://www.python.org/downloads/) with SQLite 3.35+ and [Git](https://git-scm.com/downloads). For AI answers install [Ollama](https://ollama.com/download) on the same machine. Open the Ollama app on Windows or macOS. On Linux start the Ollama service or run `ollama serve` in another terminal if the server is offline.
+Install [Python 3.12](https://www.python.org/downloads/) with SQLite 3.35+ and [Git](https://git-scm.com/downloads). For AI answers install [Ollama](https://ollama.com/download) on the same machine. Open the Ollama app on Windows. On Linux start the Ollama service or run `ollama serve` in another terminal if the server is offline.
 
 Run these commands once for AI support. Skip them for manual CRUD.
 
@@ -36,16 +36,6 @@ If the launcher cannot find 3.12, install Python 3.12 or use `python -m venv .ve
 
 Open [the local server](http://127.0.0.1:8000/) to go directly to Swagger UI at `/docs`.
 
-### macOS
-
-Run in Terminal with Python 3.12 on your PATH.
-
-```bash
-python3.12 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python main.py
-```
-
 ### Linux
 
 On Ubuntu 24.04 install prerequisites with `sudo apt update && sudo apt install -y git python3-venv`. On other distributions install Python 3.12 with venv support. For WSL 2 run Ollama and the API inside the same distribution.
@@ -70,7 +60,7 @@ Press Ctrl+C to stop the API. Next time, open the project folder and repeat only
 
 Local runs store `history.sqlite3` beside `main.py`. If you previously launched from another directory, set `DATABASE_PATH` to your existing database before starting. Choose an existing writable folder. Relative overrides resolve from the terminal's working directory.
 
-| Setting | PowerShell | macOS and Linux |
+| Setting | PowerShell | Linux |
 | --- | --- | --- |
 | Database | `$env:DATABASE_PATH = "$HOME\history.sqlite3"` | `export DATABASE_PATH="$HOME/history.sqlite3"` |
 | Model | `$env:OLLAMA_MODEL = "llama3.2:1b"` | `export OLLAMA_MODEL="llama3.2:1b"` |
