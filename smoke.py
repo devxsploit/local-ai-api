@@ -1,10 +1,9 @@
 """Run a persistence check with a disposable database and two API processes."""
 
 import argparse
+import multiprocessing
 import os
 import socket
-import subprocess
-import sys
 import tempfile
 import time
 from contextlib import contextmanager
@@ -13,26 +12,28 @@ from pathlib import Path
 import httpx
 
 
+def serve(db, port):
+    import uvicorn
+
+    os.environ["DATABASE_PATH"] = str(db)
+    uvicorn.run("app.main:app", host="127.0.0.1", port=port)
+
+
 @contextmanager
 def server(db):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
-    process = subprocess.Popen(
-        [
-            sys.executable,
-            str(Path(__file__).resolve().with_name("main.py")),
-            "--port",
-            str(port),
-        ],
-        env={**os.environ, "DATABASE_PATH": str(db)},
+    process = multiprocessing.get_context("spawn").Process(
+        target=serve, args=(db, port)
     )
+    process.start()
     try:
         with httpx.Client(
             base_url=f"http://127.0.0.1:{port}", timeout=500, trust_env=False
         ) as api:
             for _ in range(100):
-                if process.poll() is not None:
+                if not process.is_alive():
                     raise RuntimeError("Server failed to start")
                 try:
                     api.get("/openapi.json").raise_for_status()
@@ -43,9 +44,13 @@ def server(db):
                 raise RuntimeError("Server did not become ready")
             yield api
     finally:
-        if process.poll() is None:
+        if process.is_alive():
             process.terminate()
-            process.wait(timeout=10)
+        process.join(timeout=10)
+        if process.is_alive():
+            process.kill()
+            process.join()
+        process.close()
 
 
 if __name__ == "__main__":
@@ -69,6 +74,7 @@ if __name__ == "__main__":
             print(record, flush=True)
         with server(db) as api:
             assert api.get(path).raise_for_status().json() == record
+            assert record in api.get("/ai/history").raise_for_status().json()
             print("Saved answer survived process restart.")
             pair = {"question": "3+3?", "answer": "6"}
             assert api.put(path, json=pair).raise_for_status().json()["answer"] == "6"
