@@ -196,7 +196,7 @@ On a test server only, run `./verify-recovery.sh`. It deliberately kills the API
 
 ## Ubuntu verification
 
-[Linux verification run](https://github.com/devxsploit/local-ai-api/actions/runs/52516344467) on a temporary Ubuntu 24.04 runner. FastAPI and Ollama ran under systemd on the same host. The Swagger screenshot shows a live request. The other four screenshots show command results captured on that host and displayed in a browser for readability.
+[Linux verification run](https://github.com/devxsploit/local-ai-api/actions/runs/52520540597) on a temporary Ubuntu 24.04 runner. FastAPI and Ollama ran under systemd on the same host. These full desktop screenshots were captured directly from a virtual X display on the runner. XTerm shows the live commands and their output. Chrome shows Swagger UI and the response from the running API.
 
 ### 1. Installed model and direct Ollama response
 
@@ -212,7 +212,7 @@ On a test server only, run `./verify-recovery.sh`. It deliberately kills the API
 
 ### 4. Automatic recovery
 
-![The enabled service restarted with PID 8662 after PID 7950 stopped](screenshots/04-recovery.png)
+![The enabled service restarted with PID 9297 after PID 9266 stopped](screenshots/04-recovery.png)
 
 ### 5. Request and recovery logs
 
